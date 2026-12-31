@@ -43,7 +43,8 @@
   finishes a fixed start sequence, about a third of a turn of the output shaft; "e"
   measures how much. The ESC makes no torque at standstill: only friction holds the load.
 
-  Serial Monitor: 115200 baud, line ending "Newline".
+  Control it with control_panel.html (Chrome or Edge) or with the Serial Monitor: 115200
+  baud, line ending "Newline". Closing either of them stops both motors.
 */
 #include <Arduino.h>
 #include <Wire.h>
@@ -222,7 +223,7 @@ struct Request {                    // one typed command for one motor
 };
 
 const char HELP_TEXT[] = "Type an angle for both motors, or a 90, b -90, a 90 b -45. "
-                         "Commands: g angle, s rpm, x, z, r rpm, q torque, l s, v volts, p, d, e";
+                         "Commands: g angle, s rpm, x, z, r rpm, q torque, l s, v volts, p, d, e. Firmware 2";
 
 float batteryV = 24.0f;
 unsigned long lastTickUs = 0;
@@ -250,6 +251,15 @@ void say(const Motor &m, const __FlashStringHelper *text) {
   out.print(m.name);
   out.print(F(": "));
   out.println(text);
+}
+
+// True once when the control panel or Serial Monitor is closed: nobody can press stop then.
+// Programs that never report being open do not trigger it.
+bool portClosed() {
+  static bool open = false;
+  bool before = open;
+  open = Serial.dtr();
+  return before && !open;
 }
 
 float countsToDeg(int64_t c) { return (float)c * (360.0f / COUNTS_PER_REV); }
@@ -919,13 +929,17 @@ void commandStop(Motor &m) {
 
 // ---------- ESC setup, "e" ----------
 
-// Keeps sensors and ESC signal going. False if a key was sent or the motor faulted.
+bool cancelled = false;             // stops the setup of the other motor as well
+
+// Keeps sensors and ESC signal going. False if a key was sent, the port was closed or the
+// motor faulted.
 bool waitMs(Motor &m, unsigned long ms) {
   unsigned long t0 = millis();
   while (millis() - t0 < ms) {
     tickIfDue();
     if (m.mode != SETUP) return false;
-    if (Serial.available()) {
+    if (portClosed() || Serial.available()) {
+      cancelled = true;
       out.println(F("Cancelled."));
       return false;
     }
@@ -1045,6 +1059,7 @@ bool waitForYes() {
   unsigned long t0 = millis();
   while (millis() - t0 < 60000) {
     tickIfDue();
+    if (portClosed()) break;
     if (!Serial.available()) continue;
     char c = Serial.read();
     if (c == 'y') {
@@ -1069,6 +1084,7 @@ void commandSetup(uint8_t which) {
   out.println(F("TAKE THE LOAD OFF. Each motor makes 4 short turns, up to about half a turn each."));
   out.println(F("Battery connected and the ESC finished beeping? Send y. Any key stops it."));
   if (!waitForYes()) return;
+  cancelled = false;
   for (Motor &m : motors) {
     if (!(which & (1 << m.index))) continue;
     if (m.mode == FAULT) {
@@ -1085,6 +1101,7 @@ void commandSetup(uint8_t which) {
     m.proven = false;
     if (!ok) say(m, F("NOT set up."));
     while (Serial.available()) Serial.read();
+    if (cancelled) break;
   }
   saveSetup();
 }
@@ -1355,6 +1372,9 @@ void setup() {
 
 void loop() {
   tickIfDue();
+  if (portClosed()) {
+    for (Motor &m : motors) stopMotor(m);
+  }
   if (millis() - lastPrint >= 500) {
     lastPrint = millis();
     for (Motor &m : motors) {

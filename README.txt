@@ -1,12 +1,16 @@
 TWO-MOTOR CONTROL WITH A TEENSY 4.1
 ===================================
 
-You type an angle or a speed on the computer, and one or both gearmotors
+You choose an angle or a speed on the computer, and one or both gearmotors
 turn to it, forwards or backwards. Two AS5600 sensors tell the Teensy how
 far each motor has really turned.
 
+There are two ways to control it: the control panel, which opens in the
+browser and has buttons for everything, or typed commands.
+
 IN THIS ZIP
   README.txt                                   this file
+  control_panel.html                           the control panel
   circuit.png                                  the full wiring diagram
   two_motor_blheli_s/two_motor_blheli_s.ino    the Arduino sketch
 
@@ -14,9 +18,10 @@ Extract the zip first (Windows: right-click it, Extract All). Do not open
 the sketch from inside the zip.
 
 STATUS ON 31 DECEMBER 2026
-The sketch has been loaded on a real Teensy 4.1, and it could read both
-sensors. It has NOT yet turned real motors through this ESC. The motor
-control was tested only against a computer model of the ESC and motors.
+The first version of the sketch was loaded on a real Teensy 4.1 and could
+read both sensors. This is version 2. Neither version has turned real motors
+through this ESC yet. The sketch and the control panel were tested only
+against a computer model of the Teensy's program, the ESC and the motors.
 Treat the first run as a test: no load, motors clamped, hands clear.
 
 
@@ -25,11 +30,12 @@ Treat the first run as a test: no load, motors clamped, hands clear.
 These motors can make up to 70 kg.cm at the output shaft. That is enough to
 break fingers.
 
-  * To stop: type x and press Enter. Keep the battery plug within reach. It
+  * To stop: press STOP or the Esc key in the control panel, or type x and
+    press Enter in the Serial Monitor. Keep the battery plug within reach. It
     is the real emergency stop.
   * A SHAFT CAN TURN BY ITSELF. After an angle move the motor keeps its
     position. If something pushes the shaft more than 20 degrees away, it
-    turns back. Type x before you touch a shaft.
+    turns back. Press STOP (or type x) before you touch a shaft.
   * SHORT ANGLES SWING WIDE. For a turn of less than about 160 degrees, such
     as 90, the shaft goes about 160 degrees PAST the target and then comes
     back. Keep that whole space clear.
@@ -107,17 +113,35 @@ Keep the battery disconnected for this whole section.
   6. Click Upload (the arrow). A small Teensy Loader window opens by itself.
      If it asks you to, press the white button on the Teensy once.
 
-If the Teensy came with the sketch already loaded, you only need steps 1 to 3
-and 5, and then the Serial Monitor.
+If the Teensy already has version 2 of the sketch, skip this section. The
+control panel tells you if it finds the older version.
 
 
-5. OPEN THE SERIAL MONITOR
---------------------------
-  1. Tools > Serial Monitor.
-  2. Choose "New Line" and "115200 baud" at the top of it.
-  3. Type p and press Enter. You get one status line for each motor, A and B.
+5. OPEN THE CONTROL PANEL
+-------------------------
+You need Chrome or Edge on a computer. Nothing has to be installed and it
+works without internet.
 
-Type every command in the message box and press Enter.
+  1. Plug in the Teensy and close the Arduino Serial Monitor. Only one program
+     at a time can use the Teensy.
+  2. Double-click control_panel.html. If it opens in another browser,
+     right-click it, choose Open with, and pick Chrome or Edge.
+  3. Click Connect, choose the Teensy in the list and click Connect there.
+
+The top shows both motors: position, speed, magnet and any fault. Below it you
+choose the motor, what it should do, the speed and the torque. The text on the
+right says in words what will happen before you press the button. If the
+button is grey, the red line under it says why.
+
+  STOP or Esc         stops both motors
+  Stop A, Stop B      stops one motor
+  Let go              the motor stops keeping its position
+  Set zero            makes the present position zero
+  Clear fault         after a fault, once the cause is fixed
+  First-time setup    see section 6
+  Save last recording saves the last move as a table for a spreadsheet
+
+Closing the page or unplugging the USB cable stops both motors.
 
 
 6. FIRST-TIME SETUP
@@ -125,51 +149,52 @@ Type every command in the message box and press Enter.
 Do this once, and again if you change motor wires, the ESC or a sensor.
 
 With the BATTERY DISCONNECTED:
-  1. Type p. Both lines must say "magnet ok", with a gain well under 120 (45
-     to 90 is good). If not, move the magnet and type p again.
-  2. If a line says FAULT, type x. It should answer "cleared."
-  3. Type z. Turn motor A's own shaft (the one with the magnet) one full turn
-     by hand and type p. "motor turns" for A must show about 1.00 or -1.00.
-     Do the same for motor B.
+  1. Look at Magnet for each motor. It must say "ok", with a gain well under
+     120 (45 to 90 is good). If not, move the magnet.
+  2. If a motor shows Fault, click Clear fault. Then click Set zero.
+  3. Click First-time setup. Turn motor A's own shaft (the one with the
+     magnet) one full turn by hand. It must count about 1.00 or -1.00. Do the
+     same for motor B, then click Close.
 
 Then:
   4. Take the load off BOTH output shafts and clamp the motors down.
-  5. Measure the battery and type its voltage, for example: v 24.6
+  5. Measure the battery and enter its voltage under Settings.
   6. Connect the battery and wait until the ESC stops beeping.
-  7. Type e and press Enter. Read the message, then type y (small letter) and
-     press Enter. Each motor makes 4 short turns of up to about half a turn.
-     Sending any key stops it.
-  8. Both motors should answer something like:
-        A: ready. Shortest direct turn 158 deg; shorter ones go past and
-        come back.
-     This is saved, also when the power is off.
+  7. Click First-time setup again, tick both boxes and click Start the setup.
+     Each motor makes 4 short turns of up to about half a turn. STOP or Esc
+     ends it for both motors.
+  8. It should end with "Motor A is set up. Motor B is set up." This is saved,
+     also when the power is off.
 
 First moves, still without a load:
-  9. a 360 100      motor A makes one slow turn
- 10. b 360 100      motor B makes one slow turn
- 11. a 90 100       watch how it goes past and comes back
- 12. s 100          both keep turning
- 13. x              both stop
+  9. Motor A, turn by 360 degrees at 100 RPM. Then the same with motor B.
+ 10. Motor A, turn by 90 degrees. Watch how it goes past and comes back.
+ 11. Both, keep turning at 100 RPM. Then press STOP.
+ 12. Both, keep turning at 100 RPM again. Close the page: both must stop.
 Only then fit the load. Start with a light one.
 
 
 7. EVERY TIME YOU USE IT
 ------------------------
-  1. Plug in the USB cable and open the Serial Monitor.
-  2. Type p. Both lines must say "magnet ok" and not FAULT.
-  3. Measure the battery and type its voltage, for example: v 24.6
-  4. Set both shafts where you want zero to be and type z.
+  1. Plug in the USB cable, open the control panel and click Connect.
+  2. Both magnets must say "ok", and neither motor may show Fault.
+  3. Measure the battery and enter its voltage under Settings.
+  4. Set both shafts where you want zero to be and click Set zero on each.
   5. Connect the battery and wait until the ESC stops beeping.
-  6. Run your commands.
-  7. To finish: type x, wait for "stopped", disconnect the battery, then
-     unplug the USB cable.
+  6. Move the motors.
+  7. To finish: press STOP, wait until both say Stopped, disconnect the
+     battery, then unplug the USB cable.
 
-The Teensy forgets the zero position and everything set with r, q, l and v
-when its power goes off. It remembers only what e saved.
+The Teensy forgets the zero position, the battery voltage and the other
+settings when its power goes off. It remembers only the first-time setup.
 
 
-8. COMMANDS
------------
+8. TYPED COMMANDS
+-----------------
+You can type these in the box under Messages in the control panel, or in the
+Arduino Serial Monitor: Tools > Serial Monitor, with "New Line" and "115200
+baud" chosen at the top. Closing the Serial Monitor also stops both motors.
+
 Without a letter in front, a command is for both motors. Put a or b in front
 for only one of them.
 
@@ -200,7 +225,8 @@ for only one of them.
   l 20            time allowed for hard work, 5 to 60 seconds
   v 24.6          battery voltage, 19 to 25.5
   d               print a recording of the last move (up to 16 s per motor)
-  e               first-time setup
+  e               first-time setup. In the Serial Monitor it asks you to
+                  send y (small letter). Any key stops it.
 
 Good to know:
   * Angles can be from -3600 to 3600 and are counted at the output shaft.
@@ -226,8 +252,8 @@ Good to know:
               high a speed stops the motor. The other motor stops too.
 
 
-10. READING THE STATUS LINE
----------------------------
+10. READING THE STATUS LINE (typed command p)
+---------------------------------------------
   A: keeping  rpm 0  angle 90.2  motor turns 5.76  volts 0.0  about 0 A
   limit kg.cm 60  hard work 0 of 15 s  magnet ok gain 60
 
@@ -236,15 +262,21 @@ Good to know:
   motor turns    turns of the motor itself: 23 for each output turn
   about .. A     calculated motor current
   magnet         ok, weak, strong or none. The gain should be under 120.
-  not set up     type e (section 6)
+  not set up     do the first-time setup (section 6)
 
 
 11. IF SOMETHING GOES WRONG
 ---------------------------
 After a FAULT: disconnect the battery, find the cause, fix it, connect the
-battery again and type x.
+battery again and click Clear fault, or type x.
 
-  Nothing happens when I type
+  The panel says it could not open the Teensy
+      Close the Arduino Serial Monitor and any other open control panel.
+  The Teensy is not in the list
+      Try another USB cable (some only charge) and another USB port.
+  Connected, but no answer
+      This sketch is not on the Teensy. Do section 4.
+  Nothing happens when I type in the Serial Monitor
       Choose "New Line" in the Serial Monitor, and check Tools > Port.
   sensor NOT ANSWERING
       A sensor wire is loose or swapped. Check 3.3V, GND, SDA and SCL.
@@ -260,9 +292,10 @@ battery again and type x.
   not set up yet
       Do section 6.
   the ESC did not accept two-way mode / is not in two-way mode
-      Type x, then e. If it fails again, the ESC may not run BLHeli_S.
+      Clear the fault and do section 6. If it fails again, the ESC may not
+      run BLHeli_S.
   turning the wrong way
-      Were motor wires changed? Take the load off and type e again.
+      Were motor wires changed? Take the load off and do section 6 again.
   cannot reach the speed
       The load is too heavy, the battery is low, or the ESC's startup power
       is too low. In the computer model some moves at 60 to 70 kg.cm failed
@@ -273,13 +306,13 @@ battery again and type x.
   resting after hard work / BURST LIMIT
       Wait for the time it shows. Check that the motor and ESC are not hot.
   cleared. The angle was lost
-      Turn the shaft to where zero should be and type z.
+      Turn the shaft to where zero should be and click Set zero (or type z).
   Forwards is the wrong way round
       With the battery and USB disconnected, move that sensor's DIR wire
-      from GND to 3.3V. Take the load off and type e again.
+      from GND to 3.3V. Take the load off and do section 6 again.
   Upload fails
-      Close other programs that use the port, try another USB cable, and
-      press the white button on the Teensy.
+      Close the control panel and the Serial Monitor, try another USB cable,
+      and press the white button on the Teensy.
 
 
 12. SETTINGS IN THE SKETCH

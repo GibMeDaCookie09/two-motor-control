@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Two-motor control</title>
+<!--
+  Control panel for two_motor_blheli_s.ino on a Teensy 4.1.
+  Open this file in Chrome or Edge on a computer. It needs no internet and no installation.
+  It types the same commands as the Serial Monitor, so close that first: only one program
+  at a time can use the Teensy.
+-->
+<style>
+:root{color-scheme:light dark;
+  --page:light-dark(#ffffff,#15181a);--ink:light-dark(#1b1e20,#eceeee);--soft:light-dark(#555c60,#a9b0b3);
+  --field:light-dark(#ffffff,#1f2326);--edge:light-dark(#8b9296,#626a6e);--rule:light-dark(#d3d7d8,#343a3d);
+  --go:light-dark(#1b1e20,#eceeee);--go-ink:light-dark(#ffffff,#15181a);
+  --bad:light-dark(#b3120f,#ff8a80);--band:#23282b;--a:#35cbd8;--b:#ff9350;--plate:#ffd000;--red:#d3151a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.45 Bahnschrift,"DIN Alternate","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+h1,h2,h3,p,fieldset,dl,dd{margin:0;padding:0}
+fieldset{border:0}
+legend,label,.label{font-size:15px;color:var(--soft);padding:0}
+[hidden]{display:none!important}
+.wrap{max-width:1280px;margin:auto;padding-inline:clamp(16px,3vw,32px)}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 18px;border-radius:6px;border:1.5px solid var(--edge);background:var(--field);cursor:pointer}
+button:hover:not(:disabled){border-color:currentColor}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.main{background:var(--go);color:var(--go-ink);border-color:var(--go)}
+:focus-visible{outline:3px solid #4c9dff;outline-offset:2px}
+input[type=number],input[type=text],select{height:44px;border:1.5px solid var(--edge);border-radius:6px;background:var(--field);padding:0 10px;width:100%}
+input[type=checkbox]{width:20px;height:20px;margin:0;flex:none;accent-color:var(--go)}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--go)}
+
+header .wrap{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;padding-block:14px}
+h1{font-size:26px;font-weight:600;line-height:1.1;margin-right:auto}
+#link{display:flex;align-items:center;gap:8px}
+#link::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--edge)}
+#link.on::before{background:#1fa45a}
+#link.lost::before{background:var(--red)}
+#alert{background:var(--red);color:#fff}
+#alert .wrap{padding-block:12px}
+#tip{background:light-dark(#fff1b8,#4a3e08);color:light-dark(#2b2400,#fff3c4)}
+#tip .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-block:8px}
+#tip p{flex:1 1 300px}
+#tip button{background:transparent;border-color:currentColor}
+
+/* The two motors with the stop button between them */
+#band{background:var(--band);color:#f2f4f4}
+#band .wrap{display:grid;grid-template-columns:minmax(0,1fr) 212px minmax(0,1fr);gap:28px;padding-block:18px 10px;align-items:center}
+.motor{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,1fr);gap:6px 22px;align-items:center;--c:var(--a)}
+.motor.b{--c:var(--b)}
+.motor h2{font-size:20px;font-weight:600;color:var(--c)}
+.dial{width:100%;display:block}
+.dial text{fill:#aeb6b9;font-size:13px;text-anchor:middle;dominant-baseline:central}
+.needle{transition:transform .25s linear}
+.state{font-size:17px}
+.state.fault{color:#ff9d94;font-weight:600}
+.angle{font-size:46px;line-height:1.1;font-weight:600}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin-block:8px 10px;font-size:15px}
+.facts dt{color:#aeb6b9}
+.facts dd.low{color:#ff9d94}
+.work{height:6px;background:#454c50;border-radius:3px;margin-top:6px;overflow:hidden}
+.work i{display:block;height:100%;width:0;background:var(--c)}
+.motor .row{display:flex;flex-wrap:wrap;gap:8px}
+.motor button{background:transparent;border-color:#7c868a;padding-inline:14px}
+.note{grid-column:1/-1;font-size:15px;min-height:2.9em;color:#d5dadb}
+.plate{background:var(--plate);color:#1b1e20;border-radius:14px;padding:16px 12px 12px;text-align:center;font-size:15px;line-height:1.3}
+#stop{width:148px;height:148px;border-radius:50%;border:0;background:radial-gradient(circle at 38% 30%,#f2494b,var(--red) 55%,#a80d12);color:#fff;font-size:34px;font-weight:700;padding:0;box-shadow:0 7px 0 #7e090d;margin-bottom:16px}
+#stop:active{transform:translateY(5px);box-shadow:0 2px 0 #7e090d}
+#stopBar{position:fixed;inset:auto 0 0 0;background:var(--plate);padding:10px 16px;z-index:5;text-align:center}
+#stopBar button{width:min(100%,520px);min-height:56px;background:var(--red);border:0;color:#fff;font-size:24px;font-weight:700}
+
+/* Controls */
+#move{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:24px 40px;padding-block:20px 28px}
+#move>div{display:grid;gap:16px;align-content:start}
+.pick{display:grid;gap:6px;margin-top:6px}
+.pick.line{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0}
+.pick label{display:flex;align-items:center;justify-content:center;min-height:44px;padding:6px 12px;border:1.5px solid var(--edge);border-radius:6px;color:var(--ink);font-size:16px;cursor:pointer;text-align:center}
+.pick:not(.line) label{justify-content:flex-start;text-align:start}
+.pick.line label{border-radius:0;margin-left:-1.5px}
+.pick.line label:first-child{border-radius:6px 0 0 6px;margin-left:0}
+.pick.line label:last-child{border-radius:0 6px 6px 0}
+.pick input{position:absolute;opacity:0;pointer-events:none}
+.pick label:has(:checked){background:var(--go);color:var(--go-ink);border-color:var(--go)}
+.pick label:has(:focus-visible){outline:3px solid #4c9dff;outline-offset:2px;z-index:1}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
+.unit{position:relative;display:block;margin-top:6px}
+.unit input{padding-right:64px}
+.unit::after{content:attr(data-u);position:absolute;right:12px;top:0;line-height:44px;color:var(--soft);pointer-events:none}
+#angleA,#angleB{font-size:22px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips button{padding:6px 12px;min-width:58px}
+.check{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:16px;min-height:32px;cursor:pointer}
+.slide{display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:2px 14px;align-items:center}
+.slide label{grid-column:1/-1}
+.slide .unit{margin:0}
+#say{font-size:19px;line-height:1.35}
+#wide{border-left:0;font-size:16px;color:light-dark(#7a4b00,#ffcf70)}
+#start{min-height:64px;font-size:22px;font-weight:600;width:100%}
+#why{color:var(--bad)}
+
+#more{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 40px;border-top:1px solid var(--rule);padding-block:26px 110px}
+#more h2{font-size:20px;font-weight:600;margin-bottom:12px}
+.set{display:grid;grid-template-columns:minmax(0,1fr) 150px 88px;gap:6px 12px;align-items:center;padding-block:8px}
+.set .unit{margin:0}
+.set small{grid-column:1/-1;font-size:14px;color:var(--soft);line-height:1.35}
+.set button{padding-inline:8px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+#log{height:248px;overflow:auto;border:1.5px solid var(--rule);border-radius:6px;padding:10px 12px;font-size:15px;line-height:1.4;margin:0;list-style:none}
+#log li{display:grid;grid-template-columns:68px minmax(0,1fr);gap:8px;padding-block:3px}
+#log time{color:var(--soft)}
+#log .bad{color:var(--bad)}
+#log .sent{color:var(--soft)}
+#typed{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
+
+dialog{border:0;border-radius:12px;padding:24px;width:min(640px,calc(100% - 32px));max-height:calc(100% - 32px);background:var(--page);color:var(--ink)}
+dialog::backdrop{background:#000a}
+dialog h2{font-size:24px;font-weight:600;margin-bottom:6px}
+dialog ol{padding-left:22px;margin:16px 0;display:grid;gap:14px}
+dialog li p{color:var(--soft);font-size:15px}
+.ok{color:light-dark(#0b7a3c,#6fdc9c)}.no{color:var(--bad)}
+#setupSay{min-height:1.5em;font-weight:600}
+dialog .tools button{flex:1 1 150px}
+#halt{background:var(--red);border-color:var(--red);color:#fff}
+
+@media(max-width:1080px){
+  #band .wrap{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+  .plate{grid-column:1/-1;order:3;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;text-align:start;padding:10px 16px}
+  #stop{width:104px;height:104px;font-size:26px;margin-bottom:8px}
+  .motor{grid-template-columns:minmax(0,1fr);align-content:start}
+  .dial{max-width:200px}
+  #move{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #move>div:last-child{grid-column:1/-1}
+  .set{grid-template-columns:minmax(0,1fr) 88px}.set label{grid-column:1/-1}
+}
+@media(max-width:640px){
+  #move,#more{grid-template-columns:minmax(0,1fr)}
+  .angle{font-size:32px}
+}
+@media(prefers-reduced-motion:reduce){.needle{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Two-motor control</h1>
+  <p id="link" role="status">Not connected</p>
+  <button id="connect" class="main">Connect</button>
+</div></header>
+<div id="alert" role="alert" hidden><p class="wrap"></p></div>
+<div id="tip" role="status" hidden><div class="wrap"><p></p><button id="tipSetup">Open the setup</button></div></div>
+
+<main>
+<section id="band" aria-label="Motors"><div class="wrap">
+  <article class="motor a" id="mA"></article>
+  <div class="plate"><button id="stop">STOP</button><p>Stops both motors. The Esc key does the same.</p></div>
+  <article class="motor b" id="mB"></article>
+</div></section>
+
+<form id="move" class="wrap" autocomplete="off" novalidate>
+  <div>
+    <fieldset><legend>Motor</legend>
+      <div class="pick line" id="who">
+        <label><input type="radio" name="who" value="ab" checked>Both</label>
+        <label><input type="radio" name="who" value="a">Motor A</label>
+        <label><input type="radio" name="who" value="b">Motor B</label>
+      </div></fieldset>
+    <fieldset><legend>What it should do</legend>
+      <div class="pick" id="what">
+        <label><input type="radio" name="what" value="turn" checked>Turn by an angle</label>
+        <label><input type="radio" name="what" value="goto">Go to a position from zero</label>
+        <label><input type="radio" name="what" value="spin">Keep turning</label>
+      </div></fieldset>
+  </div>
+  <div>
+    <div id="angles">
+      <div class="two">
+        <div><label for="angleA" id="labelA">Angle</label><span class="unit" data-u="°"><input type="number" id="angleA" value="360" min="-3600" max="3600" step="any"></span></div>
+        <div id="boxB" hidden><label for="angleB">Angle for motor B</label><span class="unit" data-u="°"><input type="number" id="angleB" value="-360" min="-3600" max="3600" step="any"></span></div>
+      </div>
+      <div class="chips" id="chips"></div>
+      <label class="check" id="splitBox"><input type="checkbox" id="split">Different angle for motor B</label>
+    </div>
+    <div id="spin" hidden>
+      <fieldset><legend>Direction</legend><div class="pick line">
+        <label><input type="radio" name="dir" value="1" checked>Forwards</label>
+        <label><input type="radio" name="dir" value="-1">Backwards</label>
+      </div></fieldset>
+      <label class="check" id="otherBox" style="margin-top:10px"><input type="checkbox" id="other">Motor B turns the other way</label>
+    </div>
+    <div class="slide"><label for="rpm">Speed at the output shaft</label><input type="range" id="rpmR" min="60" max="400" step="10" aria-label="Speed slider"><span class="unit" data-u="RPM"><input type="number" id="rpm" min="60" max="400" step="any"></span></div>
+    <div class="slide"><label for="torque">Torque limit, approximate</label><input type="range" id="torqueR" min="10" max="70" step="5" aria-label="Torque slider"><span class="unit" data-u="kg·cm"><input type="number" id="torque" min="10" max="70" step="any"></span></div>
+  </div>
+  <div>
+    <p id="say"></p>
+    <p id="wide" hidden></p>
+    <button id="start" class="main">Start</button>
+    <p id="why" role="status"></p>
+  </div>
+</form>
+
+<section id="more" class="wrap">
+  <div>
+    <h2>Settings</h2>
+    <form class="set" data-cmd="v"><label for="volts">Battery voltage, measured</label><span class="unit" data-u="V"><input type="number" id="volts" min="19" max="25.5" step="any" placeholder="24.0"></span><button>Set</button><small id="voltsSay">The Teensy assumes 24.0 V each time it is switched on.</small></form>
+    <form class="set" data-cmd="l"><label for="burst">Time allowed for hard work</label><span class="unit" data-u="s"><input type="number" id="burst" min="5" max="60" step="any" placeholder="15"></span><button>Set</button><small>After this long above roughly 20 kg·cm a motor has to rest. Changing the torque limit sets it again.</small></form>
+    <div class="tools"><button id="openSetup">First-time setup</button><button id="save">Save last recording</button></div>
+  </div>
+  <div>
+    <h2>Messages</h2>
+    <ul id="log" tabindex="0" aria-label="Messages"></ul>
+    <form id="typed"><input type="text" id="raw" maxlength="46" aria-label="Type a command" placeholder="Type a command, such as a 90 b -45" spellcheck="false" autocomplete="off"><button>Send</button></form>
+  </div>
+</section>
+</main>
+<div id="stopBar" hidden><button id="stop2">STOP</button></div>
+
+<dialog id="setup" aria-labelledby="setupTitle">
+  <h2 id="setupTitle">First-time setup</h2>
+  <p>Finds which way each motor turns and saves it. Do it once, and again if you change motor wires, the ESC or a sensor.</p>
+  <ol>
+    <li>Battery still disconnected: both magnets must read ok.<p id="magnets"></p></li>
+    <li>Turn each motor's own shaft one full turn by hand. It should count about 1.00.<p id="turns"></p></li>
+    <li><label class="check"><input type="checkbox" id="loadOff">The load is off both shafts and the motors are clamped down.</label></li>
+    <li><label class="check"><input type="checkbox" id="powered">The battery is connected and the ESC has stopped beeping.</label></li>
+  </ol>
+  <p>Each motor then makes 4 short turns, up to about half a turn each.</p>
+  <div class="pick line" style="margin-block:14px">
+    <label><input type="radio" name="which" value="ab" checked>Both</label>
+    <label><input type="radio" name="which" value="a">Only A</label>
+    <label><input type="radio" name="which" value="b">Only B</label>
+  </div>
+  <p id="setupSay" role="status"></p>
+  <div class="tools"><button id="runSetup" class="main">Start the setup</button><button id="halt">STOP</button><button id="closeSetup">Close</button></div>
+</dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const names = ['a', 'b'];
+const NEAR = 160;                    // shortest direct turn, until the firmware reports it
+const POLL_MS = 220, SILENT_MS = 1600;
+const WORDS = {stopped: 'Stopped', starting: 'Starting', speed: 'Turning', moving: 'Moving to the target',
+  stopping: 'Stopping', keeping: 'Keeping its position', FAULT: 'Fault', setup: 'Setting up'};
+// The firmware's messages name typed commands; the panel has buttons for them.
+const PLAIN = [[/ ?Keeping this position; send x to let go\./, ' Keeping this position.'],
+  [/Fix it, then send x to clear\./, 'Fix it, then press Clear fault.'], [/Send x first\.|Send x to clear\./g, 'Press Clear fault or Stop first.'],
+  [/ or send x\./, ' or press Stop.'], [/Type x, then e\./, 'Clear the fault, then do the first-time setup.'],
+  [/type e again\./, 'do the first-time setup again.'], [/connect the battery and type e\./, 'connect the battery and do the first-time setup.'],
+  [/line up the shaft and send z\./, 'line up the shaft and press Set zero.'], [/Send x again when/, 'Press Clear fault again when'],
+  [/ deg\b/g, '°'], [/kg\.cm/g, 'kg·cm']];
+const STATUS = /^([AB]): (stopped|starting|speed|moving|stopping|FAULT|setup|keeping) {2}rpm (-?\d+) {2}angle (-?[\d.]+) {2}motor turns (-?[\d.]+) {2}volts ([\d.]+) {2}about (\d+) A {2}limit kg\.cm (\d+) {2}(?:RESTING (\d+) s|hard work (\d+) of (\d+) s) {2}(?:magnet (\w+) gain (\d+)|sensor NOT ANSWERING)( {2}not set up: type e)?$/;
+
+const motors = {a: {}, b: {}};       // latest status of each motor
+const near = {a: 0, b: 0};           // shortest direct turn, once known
+let port = null, writer = null, reader = null, firmware = 0, askedAt = 0, heardAt = 0, openedAt = 0;
+let busy = '';                       // 'setup' or 'recording': nothing else may be sent then
+let record = null, setupStop = false, waiters = [], writes = Promise.resolve(), pending = 0;
+
+// ---------- Drawing ----------
+
+const ticks = [...Array(36)].map((_, i) => `<line x1="0" x2="0" y1="${i % 9 ? (i % 3 ? -90 : -86) : -80}" y2="-94" stroke="${i % 3 ? '#6b7579' : '#cfd5d7'}" stroke-width="${i % 3 ? 1.5 : 2.5}" transform="rotate(${i * 10})"/>`).join('');
+for (const n of names) {
+  const N = n.toUpperCase();
+  $('m' + N).innerHTML = `
+  <svg class="dial" viewBox="-100 -100 200 200" role="img" aria-label="Position of motor ${N}">
+    <circle r="97" fill="#15181a" stroke="#596367"/>${ticks}
+    <text y="-66">0</text><text x="65">90</text><text y="66">180</text><text x="-63">270</text>
+    <g id="aim${N}" hidden><path d="M0-78 L7-96 L-7-96Z" fill="#fff"/></g>
+    <g class="needle" id="needle${N}"><path d="M-5 16 L-2-76 L2-76 L5 16Z" fill="var(--c)"/></g><circle r="9" fill="var(--c)"/><circle r="3.5" fill="#15181a"/>
+  </svg>
+  <div>
+    <h2>Motor ${N}</h2><p class="state" id="state${N}"></p><p class="angle" id="now${N}">–</p>
+    <dl class="facts"><dt>Speed</dt><dd id="speed${N}">–</dd><dt>Current</dt><dd id="amps${N}">–</dd><dt>Magnet</dt><dd id="magnet${N}">–</dd><dt id="workName${N}">Hard work</dt><dd><span id="work${N}">–</span><div class="work"><i id="bar${N}"></i></div></dd></dl>
+    <div class="row"><button id="act${N}" disabled>Stop ${N}</button><button id="zero${N}" disabled>Set zero</button></div>
+  </div>
+  <p class="note" id="note${N}"></p>`;
+  $('act' + N).onclick = () => send(n + ' x');
+  $('zero' + N).onclick = () => { send(n + ' z'); motors[n].aim = null; };
+}
+
+const running = m => ['starting', 'speed', 'moving', 'stopping'].includes(m.mode);
+const live = () => port && writer && performance.now() - heardAt < SILENT_MS;
+
+function drawMotor(n) {
+  const N = n.toUpperCase(), m = motors[n], on = !!port && !!m.mode;
+  const fault = on && m.mode === 'FAULT';
+  $('state' + N).textContent = !on ? 'Not connected' : fault ? 'Fault' : !m.ready ? WORDS[m.mode] + ', not set up yet' : WORDS[m.mode];
+  $('state' + N).className = fault ? 'state fault' : 'state';
+  $('now' + N).textContent = on ? m.angle.toFixed(1) + '°' : '–';
+  $('speed' + N).textContent = on ? Math.abs(m.rpm) + ' RPM' + (m.rpm > 2 ? ' forwards' : m.rpm < -2 ? ' backwards' : '') : '–';
+  $('amps' + N).textContent = on ? 'about ' + m.amps + ' A' : '–';
+  $('magnet' + N).textContent = !on ? '–' : m.magnet ? (m.magnet === 'none' ? 'not seen' : m.magnet + ', gain ' + m.gain) : 'sensor not answering';
+  $('magnet' + N).className = on && !magnetOk(m) ? 'low' : '';
+  $('workName' + N).textContent = on && m.rest ? 'Resting' : 'Hard work';
+  $('work' + N).textContent = !on ? '–' : m.rest ? m.rest + ' s left' : m.work + ' of ' + m.workMax + ' s';
+  $('bar' + N).style.width = on ? (m.rest ? 100 : Math.min(100, 100 * m.work / m.workMax)) + '%' : 0;
+  if (on) $('needle' + N).style.transform = `rotate(${m.angle}deg)`;
+  $('aim' + N).toggleAttribute('hidden', !on || m.aim == null || !['starting', 'moving', 'stopping', 'keeping'].includes(m.mode));
+  if (m.aim != null) $('aim' + N).setAttribute('transform', `rotate(${m.aim % 360})`);
+  const act = $('act' + N);
+  act.textContent = fault ? 'Clear fault' : m.mode === 'keeping' ? 'Let go' : 'Stop ' + N;
+  act.disabled = !on || !!busy || !(fault || m.mode === 'keeping' || running(m));
+  $('zero' + N).disabled = !on || !!busy || running(m);
+}
+
+const magnetOk = m => m.magnet && m.magnet !== 'none' && m.magnet !== 'weak' && m.gain < 120;
+
+function banner(id, text) {
+  $(id).hidden = !text;
+  const p = $(id).querySelector('p');
+  if (p.textContent !== text) p.textContent = text;
+}
+
+function draw() {
+  names.forEach(drawMotor);
+  const on = !!port, ok = live(), silent = on && !busy && performance.now() - Math.max(openedAt, heardAt) > SILENT_MS;
+  $('link').textContent = !on ? 'Not connected' : silent ? 'No answer' : 'Connected';
+  $('link').className = !on ? '' : silent ? 'lost' : 'on';
+  $('connect').textContent = on ? 'Disconnect' : 'Connect';
+  $('connect').className = on ? '' : 'main';
+  if (silent) banner('alert', heardAt ? 'The Teensy has stopped answering. If a motor is turning, disconnect the battery now.'
+    : 'Connected, but no answer. Is the two-motor sketch on this Teensy?');
+  else if (on) banner('alert', '');
+  const fresh = ok && !busy && names.some(n => motors[n].mode && !motors[n].ready);
+  $('tipSetup').hidden = !fresh || firmware === 1;
+  banner('tip', ok && firmware === 1 ? 'This Teensy has the older firmware, so closing this page does not stop the motors. Press STOP first, or upload the sketch that came with this panel.'
+    : fresh ? 'First-time setup is needed before the motors can turn.' : '');
+  for (const id of ['openSetup', 'save']) $(id).disabled = !ok || !!busy || names.some(n => running(motors[n]));
+  document.querySelectorAll('#more form button').forEach(b => b.disabled = !on || !!busy);
+  drawMove();
+  if ($('setup').open) drawSetup();
+}
+
+// ---------- Choosing a move ----------
+
+const pick = name => document.querySelector(`input[name=${name}]:checked`).value;
+const num = id => $(id).value.trim() === '' ? NaN : Number($(id).value);
+const tidy = v => String(Math.round(v * 10) / 10);
+
+function plan() {
+  const who = [...pick('who')], what = pick('what'), rpm = num('rpm'), torque = num('torque'), list = [];
+  for (const n of who) {
+    const both = who.length === 2;
+    const value = what === 'spin' ? rpm * pick('dir') * (both && n === 'b' && $('other').checked ? -1 : 1)
+      : num(both && n === 'b' && $('split').checked ? 'angleB' : 'angleA');
+    list.push({n, value});
+  }
+  return {who, what, rpm, torque, list};
+}
+
+function whyNot(p) {
+  if (!port) return 'Connect to the Teensy first.';
+  if (busy) return busy === 'setup' ? 'The setup is running.' : 'Saving the recording.';
+  if (!live()) return 'Waiting for the Teensy.';
+  for (const {n, value} of p.list) {
+    const m = motors[n], N = 'Motor ' + n.toUpperCase();
+    if (!m.mode) return 'Waiting for the Teensy.';
+    if (m.mode === 'FAULT') return N + ' has a fault. Fix it, then press Clear fault.';
+    if (!m.magnet) return N + ': the sensor is not answering. Check its wires.';
+    if (!magnetOk(m)) return N + ': no good magnet signal. Centre the magnet, 1 to 2 mm from the chip.';
+    if (!m.ready) return N + ' needs the first-time setup.';
+    if (m.rest) return N + ' is resting for another ' + m.rest + ' s.';
+    if (p.what === 'spin' && m.mode === 'speed') {
+      if (Math.abs(m.rpm) > 20 && Math.sign(m.rpm) !== Math.sign(value)) return N + ' is turning the other way. Stop it first.';
+    } else if (running(m)) return 'Wait until ' + N.toLowerCase().replace(/[ab]$/, c => c.toUpperCase()) + ' has stopped.';
+    if (p.what !== 'spin' && !(Math.abs(value) <= 3600)) return 'The angle must be from -3600 to 3600.';
+    if (p.what === 'turn' && value === 0) return 'The angle must not be 0.';
+  }
+  if (!(p.rpm >= 60 && p.rpm <= 400)) return 'The speed must be from 60 to 400 RPM.';
+  if (!(p.torque >= 10 && p.torque <= 70)) return 'The torque must be from 10 to 70 kg·cm.';
+  return '';
+}
+
+function drawMove() {
+  const p = plan(), both = p.who.length === 2, spin = p.what === 'spin';
+  $('angles').hidden = spin; $('spin').hidden = !spin;
+  $('splitBox').hidden = $('otherBox').hidden = !both;
+  $('boxB').hidden = !both || !$('split').checked;
+  $('labelA').textContent = (p.what === 'goto' ? 'Position' : 'Angle') + ($('boxB').hidden ? '' : ' for motor A');
+  const who = both ? 'Both motors' : 'Motor ' + p.who[0].toUpperCase();
+  const same = p.list.every(x => x.value === p.list[0].value);
+  const way = v => v < 0 ? 'backwards' : 'forwards', s = both ? '' : 's';
+  const part = v => p.what === 'goto' ? `to ${tidy(v)}°` : spin ? way(v) : `${tidy(Math.abs(v))}° ${way(v)}`;
+  const valid = p.list.every(x => Number.isFinite(x.value)) && Number.isFinite(p.torque);
+  $('say').textContent = !valid ? 'Fill in the numbers.' : (same ? `${who} ${spin ? 'keep' + s + ' turning' : p.what === 'goto' ? 'go' + (both ? '' : 'es') : 'turn' + s} ${part(p.list[0].value)}`
+    : p.list.map(x => `Motor ${x.n.toUpperCase()} ${spin ? 'turns' : p.what === 'goto' ? 'goes' : 'turns'} ${part(x.value)}`).join(' and ').replace('and Motor', 'and motor'))
+    + (spin ? ` at ${tidy(p.rpm)} RPM` : `, at up to ${tidy(p.rpm)} RPM`) + ` with at most about ${tidy(p.torque)} kg·cm.`;
+  const short = valid && !spin ? p.list.filter(({n, value}) => {
+    const d = Math.abs(p.what === 'goto' ? value - (motors[n].angle || 0) : value);
+    return d >= 1 && d < (near[n] || NEAR);
+  }) : [];
+  $('wide').hidden = !short.length;
+  if (short.length) $('wide').textContent = `Swings wide: ${short.length === 2 || !both ? 'it' : 'motor ' + short[0].n.toUpperCase()} goes about ${Math.max(...short.map(x => near[x.n] || NEAR))}° past the target, then comes back. Keep that space clear.`;
+  const why = whyNot(p), change = spin && p.list.every(x => motors[x.n].mode === 'speed');
+  $('start').textContent = change ? 'Change the speed' : spin ? 'Start turning' : p.what === 'goto' ? 'Go' : 'Turn';
+  $('start').disabled = !!why;
+  if ($('why').textContent !== why) $('why').textContent = why;
+}
+
+$('move').onsubmit = e => {
+  e.preventDefault();
+  const p = plan();
+  if (whyNot(p)) return draw();
+  const letter = {turn: '', goto: 'g ', spin: 's '}[p.what];
+  const tail = p.what === 'spin' ? tidy(p.torque) : tidy(p.rpm) + ' ' + tidy(p.torque);
+  for (const {n, value} of p.list) motors[n].aim = p.what === 'spin' ? null : p.what === 'goto' ? value : motors[n].angle + value;
+  send(p.list.map(x => `${x.n} ${letter}${tidy(x.value)} ${tail}`).join(' '));
+  names.forEach(n => p.who.includes(n) && note(n, ''));
+  keepInputs();
+};
+
+const chipList = {turn: [-360, -180, -90, 90, 180, 360], goto: [-180, -90, 0, 90, 180, 360]};
+function drawChips() {
+  const what = pick('what');
+  $('chips').innerHTML = (chipList[what] || []).map(v => `<button type="button" data-v="${v}">${v}°</button>`).join('');
+}
+$('chips').onclick = e => {
+  const v = e.target.dataset.v;
+  if (v == null) return;
+  $('angleA').value = v;
+  draw();
+};
+for (const id of ['rpm', 'torque']) {
+  $(id).oninput = () => { $(id + 'R').value = $(id).value; draw(); };
+  $(id + 'R').oninput = () => { $(id).value = $(id + 'R').value; draw(); };
+}
+$('move').addEventListener('input', draw);
+$('what').addEventListener('change', () => { drawChips(); draw(); });
+
+const kept = ['angleA', 'angleB', 'rpm', 'torque'];
+function keepInputs() { try { localStorage.twoMotors = JSON.stringify(kept.map(id => $(id).value)); } catch {} }
+$('rpm').value = 100; $('torque').value = 40;
+try { JSON.parse(localStorage.twoMotors || '[]').forEach((v, i) => v !== '' && ($(kept[i]).value = v)); } catch {}
+$('rpmR').value = $('rpm').value; $('torqueR').value = $('torque').value;
+
+// ---------- Messages ----------
+
+function log(text, kind = '') {
+  const li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span'), box = $('log');
+  t.textContent = new Date().toTimeString().slice(0, 8);
+  s.textContent = text;
+  li.className = kind;
+  li.append(t, s);
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.append(li);
+  while (box.children.length > 300) box.firstChild.remove();
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+function note(n, text) { $('note' + n.toUpperCase()).textContent = text; }
+
+function readLine(line) {
+  heardAt = performance.now();
+  if (record && readRecord(line)) return;
+  const s = STATUS.exec(line);
+  if (s) {
+    const m = motors[s[1].toLowerCase()];
+    Object.assign(m, {mode: s[2], rpm: +s[3], angle: +s[4], turns: +s[5], amps: +s[7], torque: +s[8], rest: +(s[9] || 0),
+      work: +(s[10] || 0), workMax: +(s[11] || 1), magnet: s[12] || '', gain: +(s[13] || 0), ready: !s[14]});
+    return;
+  }
+  if (!line.trim()) return;
+  if (line.startsWith('Type an angle for both')) {
+    if (askedAt) { firmware = +(/Firmware (\d+)/.exec(line) || [0, 1])[1]; askedAt = 0; }
+    else log('The Teensy did not understand that command.', 'bad');
+    return;
+  }
+  const past = /^([AB]): (?:ready\. Shortest direct turn|too short for this ESC, so it goes) (\d+) deg/.exec(line);
+  if (past) near[past[1].toLowerCase()] = +past[2];
+  const volts = /^Battery ([\d.]+) V\.$/.exec(line);
+  if (volts) $('voltsSay').textContent = `Set to ${volts[1]} V. It goes back to 24.0 V when the Teensy is switched off.`;
+  for (const w of [...waiters]) w(line);
+  let text = line;
+  for (const [from, to] of PLAIN) text = text.replace(from, to);
+  const bad = /FAULT|NOT |BURST|did not|must be|cannot|not enough|in fault|not set up|still (?:moving|turning|off)|skipped|no turn/.test(line);
+  log(text, bad ? 'bad' : '');
+  const who = /^([AB]): (.*)$/.exec(text);
+  if (who) note(who[1].toLowerCase(), who[2].charAt(0).toUpperCase() + who[2].slice(1));
+}
+
+// ---------- USB ----------
+
+function send(text, quiet) {
+  if (!writer) return Promise.resolve(false);
+  if (!quiet) log('Sent: ' + text, 'sent');
+  const w = writer;
+  pending++;
+  writes = w.write(new TextEncoder().encode(text + '\n')).then(() => true, () => { lost(); return false; }).finally(() => pending--);
+  return writes;
+}
+
+function stopAll() {
+  setupStop = true;
+  if (!writer) return banner('alert', 'Not connected, so STOP cannot reach the motors. If one is turning, disconnect the battery.');
+  send('x');
+}
+
+async function listen() {
+  const text = new TextDecoder();
+  let rest = '';
+  try {
+    let stream = null;
+    // After a small error the browser gives a new stream. The same one again means it is dead.
+    while (port && port.readable && port.readable !== stream) {
+      stream = port.readable;
+      const mine = reader = stream.getReader();
+      try {
+        for (;;) {
+          const {value, done} = await mine.read();
+          if (done) return;
+          const lines = (rest + text.decode(value, {stream: true})).split(/\r?\n/);
+          rest = lines.pop().slice(-4000);
+          lines.forEach(readLine);
+          if (!record) draw();
+        }
+      } catch {
+        rest = '';
+      } finally {
+        mine.releaseLock();
+      }
+    }
+  } finally {
+    if (port) lost();
+  }
+}
+
+function forget() {
+  port = writer = reader = null;
+  firmware = heardAt = askedAt = 0;
+  busy = ''; record = null; setupStop = true;
+  waiters.forEach(w => w(null));
+  for (const n of names) { motors[n] = {}; note(n, ''); }
+  $('voltsSay').textContent = 'The Teensy assumes 24.0 V each time it is switched on.';
+}
+
+// The port only closes, and can only be opened again, once both locks are gone.
+async function release(p, w, r) {
+  try { await r.cancel(); } catch {}
+  try { w.releaseLock(); } catch {}
+  await new Promise(ok => setTimeout(ok, 20));
+  try { await p.setSignals({dataTerminalReady: false}); } catch {}
+  try { await p.close(); } catch (e) { console.warn('close:', e.message); }
+}
+
+function lost() {
+  if (!port) return;
+  const p = port, w = writer, r = reader;
+  forget();
+  release(p, w, r);
+  log('Lost the USB connection.', 'bad');
+  draw();
+  banner('alert', 'Lost the USB connection. If a motor is still turning, disconnect the battery.');
+}
+
+async function connect() {
+  let p;
+  try {
+    const known = await navigator.serial.getPorts();
+    p = known.length === 1 ? known[0] : await navigator.serial.requestPort({filters: [{usbVendorId: 0x16C0}]});
+  } catch (e) {
+    if (e.name !== 'NotFoundError') banner('alert', 'The browser could not open the list of USB devices: ' + e.message);
+    else banner('alert', 'No Teensy chosen. If it was not in the list, check the USB cable: some cables only charge.');
+    return;
+  }
+  try {
+    await p.open({baudRate: 115200, bufferSize: 65536});
+    await p.setSignals({dataTerminalReady: true, requestToSend: true});
+  } catch (e) {
+    p.close().catch(() => {});
+    banner('alert', 'Could not open the Teensy. Close the Arduino Serial Monitor and any other control panel, then try again.');
+    return;
+  }
+  port = p;
+  writer = p.writable.getWriter();
+  openedAt = performance.now();
+  banner('alert', '');
+  listen();
+  log('Connected.');
+  askedAt = openedAt;
+  send('?', true);                  // also makes half a typed command harmless
+  send('p', true);
+  draw();
+}
+
+async function disconnect() {
+  const p = port, w = writer, r = reader;
+  await Promise.race([send('x'), new Promise(ok => setTimeout(ok, 400))]);
+  await new Promise(ok => setTimeout(ok, 100));
+  if (port !== p) return;           // it was lost in the meantime
+  forget();
+  await release(p, w, r);
+  log('Disconnected.');
+  draw();
+}
+
+$('connect').onclick = async () => {
+  $('connect').disabled = true;
+  try { await (port ? disconnect() : connect()); } finally { $('connect').disabled = false; }
+};
+$('stop').onclick = $('stop2').onclick = $('halt').onclick = stopAll;
+addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); if (!e.repeat) stopAll(); } }, true);
+
+setInterval(() => {
+  if (writer && !busy && !pending) send('p', true);
+  if (port) draw();
+}, POLL_MS);
+
+addEventListener('beforeunload', e => { if (busy === 'setup' || names.some(n => running(motors[n]))) e.preventDefault(); });
+addEventListener('pagehide', () => { if (writer) send('x', true); });
+
+// ---------- Settings ----------
+
+document.querySelectorAll('form.set').forEach(f => f.onsubmit = e => {
+  e.preventDefault();
+  const i = f.querySelector('input'), v = Number(i.value);
+  if (i.value.trim() === '' || !(v >= +i.min && v <= +i.max)) return log(`${f.querySelector('label').textContent}: type a number from ${i.min} to ${i.max}.`, 'bad');
+  send(f.dataset.cmd + ' ' + tidy(v));
+});
+$('typed').onsubmit = e => {
+  e.preventDefault();
+  const t = $('raw').value.trim().toLowerCase();
+  if (!t) return;
+  if (/^([ab] )?e$/.test(t)) openSetup();
+  else if (/^([ab] )?d$/.test(t)) saveRecording();
+  else send(t);
+  $('raw').value = '';
+};
+
+// ---------- Recording ----------
+
+function readRecord(line) {
+  record.at = performance.now();
+  const head = /^motor ([AB])$/.exec(line);
+  if (head) { record.motor = head[1]; record.ms = 0; return true; }
+  const v = /^(\d+),(\d+),(\d+)$/.exec(line);
+  if (v) { record.ms += v[3] / 1000; record.rows.push(`${record.motor},${record.ms.toFixed(3)},${v[1]},${v[2]}`); return true; }
+  if (line === 'end') { record.ends++; return true; }
+  return line.startsWith('angle,');
+}
+async function saveRecording() {
+  if (!live() || busy || names.some(n => running(motors[n]))) return;
+  busy = 'recording';
+  record = {rows: [], ends: 0, motor: '', ms: 0, at: performance.now()};
+  draw();
+  send('d', true);
+  while (record && record.ends < 2 && performance.now() - record.at < 2000) await new Promise(ok => setTimeout(ok, 50));
+  const r = record;
+  record = null; busy = '';
+  if (!r) return;
+  draw();
+  if (r.ends < 2) return log('The recording did not arrive completely. Try again.', 'bad');
+  if (!r.rows.length) return log('There is no recording yet. It starts with the next move.');
+  const a = document.createElement('a'), d = new Date(), two = v => String(v).padStart(2, '0');
+  a.href = URL.createObjectURL(new Blob(['motor,time_ms,sensor_angle_0_to_4095,throttle_0_to_999\r\n' + r.rows.join('\r\n') + '\r\n'], {type: 'text/csv'}));
+  a.download = `motor_recording_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  log(`Saved ${r.rows.length} readings as ${a.download}.`);
+}
+$('save').onclick = saveRecording;
+
+// ---------- First-time setup ----------
+
+function openSetup() {
+  if (!live() || busy || names.some(n => running(motors[n]))) return;
+  $('loadOff').checked = $('powered').checked = false;
+  $('setupSay').textContent = '';
+  $('setup').showModal();
+  drawSetup();
+}
+function drawSetup() {
+  const each = f => names.map(n => `Motor ${n.toUpperCase()}: ${f(motors[n])}`).join('. ') + '.';
+  $('magnets').textContent = each(m => !m.mode ? 'not connected' : !m.magnet ? 'sensor not answering' : m.magnet === 'none' ? 'no magnet seen' : `${m.magnet}, gain ${m.gain}`);
+  const which = [...pick('which')], good = which.every(n => magnetOk(motors[n]));
+  $('magnets').className = good ? 'ok' : 'no';
+  $('turns').textContent = each(m => m.mode ? m.turns.toFixed(2) + ' turns' : 'not connected');
+  $('runSetup').disabled = !live() || !!busy || !good || !$('loadOff').checked || !$('powered').checked;
+  $('closeSetup').disabled = busy === 'setup';
+}
+$('setup').addEventListener('input', drawSetup);
+$('setup').addEventListener('cancel', e => e.preventDefault());
+$('closeSetup').onclick = () => $('setup').close();
+$('openSetup').onclick = $('tipSetup').onclick = openSetup;
+
+const waitFor = (test, ms) => new Promise(done => {
+  const end = v => { clearTimeout(timer); waiters = waiters.filter(w => w !== check); done(v); };
+  const check = line => { if (line === null || test.test(line)) end(line); };
+  const timer = setTimeout(() => end(null), ms);
+  waiters.push(check);
+});
+
+$('runSetup').onclick = async () => {
+  const which = [...pick('which')], say = t => $('setupSay').textContent = t, results = [];
+  busy = 'setup'; setupStop = false;
+  draw();
+  try {
+    for (const n of which) if (motors[n].mode === 'FAULT' || motors[n].mode === 'keeping') await send(n + ' x');
+    for (const n of which) {
+      const N = n.toUpperCase();
+      say(`Motor ${N} is making its 4 short turns.`);
+      // One motor at a time, and no status requests meanwhile: any key stops the setup.
+      let got = waitFor(/Send y\.|Send x and wait/, 2000);
+      await send(n + ' e');
+      let line = await got;
+      if (setupStop) { send('x'); break; }
+      if (!line || !line.includes('Send y.')) { results.push(`Motor ${N} did not start.`); break; }
+      await new Promise(ok => setTimeout(ok, 150));
+      if (setupStop) { send('x'); break; }
+      got = waitFor(new RegExp(`^${N}: (ready|NOT |skipped)|^Cancelled`), 40000);
+      await send('y');
+      line = await got;
+      if (setupStop || !line || line.startsWith('Cancelled')) break;
+      const ok = line.startsWith(N + ': ready');
+      results.push(ok ? `Motor ${N} is set up.` : `Motor ${N} is not set up. The reason is in its message.`);
+      if (!ok) break;                 // find the cause before the next motor is tried
+    }
+    say((setupStop ? 'Stopped. ' : '') + results.join(' '));
+  } finally {
+    if (busy === 'setup') busy = '';
+    if (port) heardAt = Math.max(heardAt, performance.now() - 200);
+    draw();
+  }
+};
+
+// ---------- Start ----------
+
+new IntersectionObserver(([x]) => { $('stopBar').hidden = x.intersectionRatio > .6; }, {threshold: [0, .6, 1]}).observe($('stop'));
+drawChips();
+if (!navigator.serial) {
+  $('connect').disabled = true;
+  banner('alert', 'This browser cannot use the USB port. Open this file in Chrome or Edge on a computer.');
+}
+navigator.serial?.addEventListener('disconnect', e => { if (e.target === port) lost(); });
+draw();
+}
+</script>
+</body>
+</html>
